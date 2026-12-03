@@ -1,6 +1,6 @@
 """All the matplotlib charts of the PowerPoints. Each function draws one PNG file at 'path'.
 
-  - FIME vs Keolabs, per sample   : bench_verdicts, bench_lma, lma_delta, bench_fdt
+  - FIME vs Keolabs, per sample   : bench_verdicts, bench_lma, bench_fdt
   - samples compared (Comparison) : sample_verdicts, cab_r, cab_dv, sample_lma, sample_fdt
   - evaluation report             : positions_3d, eval_lma, test_grid, apdu
   - Combination tests             : combi_scores, combi_heights
@@ -136,30 +136,6 @@ def bench_lma(samples, path):
     fig.legend([handles[k] for k in order], order, loc='lower center', ncol=min(len(order), 7), fontsize=10)
     fig.supxlabel('Position (z, r, φ)', y=0.065, fontsize=10)
     _save(fig, path, rect=(0, 0.08, 1, 1))
-
-
-def lma_delta(samples, path):
-    """LMA deviation Keolabs - FIME (%) per position, one color per sample, ±10 % tolerance lines."""
-    ss = [s for s in samples if any(st[3] is not None for st in s.lma_stats)]
-    fig, ax = plt.subplots(figsize=(11, 3.9), dpi=180)
-    cat = ['#242A75', '#0E9FC0', '#00A88F', '#FFA300', '#9C5BB5', '#6B6B7B']
-    allpos = sorted({p for s in ss for p in s.lma_pos}, key=pos_key)
-    x = {p: i for i, p in enumerate(allpos)}
-    w = 0.8 / max(len(ss), 1)
-    for i, s in enumerate(ss):
-        st = [st for st in s.lma_stats if st[4] is not None]
-        ax.bar([x[t[0]] - 0.4 + w * (i + 0.5) for t in st], [t[4] for t in st], width=w * 0.92,
-               color=cat[i % len(cat)], label=s.name)
-    ax.axhline(0, color='#555566', lw=0.8)
-    for lvl in (-10, 10):
-        ax.axhline(lvl, color='#C04050', lw=0.8, ls=':')
-    ax.set_xticks(range(len(allpos)))
-    ax.set_xticklabels([_short_pos(p) for p in allpos], fontsize=9)
-    ax.set_ylabel('Δ Keolabs − FIME (%)')
-    ax.set_xlabel('Position (z, r, φ)')
-    ax.grid(axis='x', visible=False)
-    ax.legend(ncol=len(ss), loc='upper center', bbox_to_anchor=(0.5, 1.13), fontsize=10)
-    _save(fig, path)
 
 
 def bench_fdt(samples, path):

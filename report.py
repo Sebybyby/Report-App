@@ -513,27 +513,10 @@ def _correlation_slides(B, samples, diff_tests, step):
 
 
 def _lma_slides(B, samples):
-    """CA131: overview chart, Keolabs - FIME deviation chart, then one table per sample."""
+    """CA131: overview chart, then one table per sample."""
     charts.bench_lma(samples, B.img('lma.png'))
     s = B.slide('CA131 – load modulation (LMA): overview')
     s.image(B.img('lma.png'), 0.5, 1.15, w=SW - 1.0, h=SH - 1.95)
-
-    charts.lma_delta(samples, B.img('lma_delta.png'))
-    s = B.slide('CA131 – Keolabs / FIME deviation per position')
-    s.image(B.img('lma_delta.png'), 0.5, 1.2, w=SW - 1.0, h=3.9)
-    paras = []
-    for x in samples:
-        if x.lma_worst:
-            w = x.lma_worst
-            txt = 'mean deviation %s (%s), max %s at %s' % (_fmt(x.lma_mean_rel, 1, ' %'), _fmt(x.lma_mean_abs, 2, ' mV'),
-                                                            _sfmt(w[4], 1, ' %'), pos_label(w[0]))
-            if x.lma_min_margin:
-                mm = x.lma_min_margin
-                txt += ' – lowest margin vs limit: %s (%s, %s)' % (_fmt(mm[0], 2, ' mV'), mm[1], pos_label(mm[2]))
-            if x.lma_outliers:
-                txt += ' – atypical run: ' + ', '.join('%s (%.0f %% deviation)' % (o[0], o[1]) for o in x.lma_outliers)
-            paras.append({'runs': [(x.name + ': ', {'bold': True}), (txt, {})], 'bullet': True, 'space': 4})
-    s.text(0.6, 5.2, SW - 1.2, 1.6, paras, size=12, autofit=True)
 
     # One table per sample: position x run. Yellow = deviation > 10 %, red = Vpp below the limit.
     for x in samples:
