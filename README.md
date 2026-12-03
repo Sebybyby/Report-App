@@ -32,7 +32,8 @@ The data goes through the files in this order: **read → compute → draw → w
 - **position**: 3 digits `zrp` (z = height in cm, r = radius, p = angle), e.g. `'013'`.
 - **point**: a `(test, position)` pair, e.g. `('CA131', '013')`.
 - **run**: one report file; a sample can have several runs on each bench.
-- **mode**: how the runs of one bench are combined: `worst`, `first` or `majority` (see `analysis.MODES`).
+- **majority verdict**: when a bench has several runs, a point is PASS if more than half of the runs are PASS,
+  otherwise it takes the most severe verdict (FAIL > INC > ENV > NA). See `analysis.combine_verdicts`.
 - **LMA (CA131)**: load modulation amplitude, Vpp min per position (mV).
 - **FDT (CA144)**: frame delay time, compared as a margin vs the nominal FDT, in 1/fc.
 - **CAB111**: influence on the field, ratio R = card / reference.

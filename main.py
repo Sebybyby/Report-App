@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)              # so the other modules are found whatever the start folder
 
 import excel_view                                                                  # noqa: E402
-from analysis import FDT_HI, FDT_LO, MODES, analyse_sample, combined_verdicts, sample_status  # noqa: E402
+from analysis import FDT_HI, FDT_LO, analyse_sample, combined_verdicts, sample_status  # noqa: E402
 from combination import is_combination_file                                        # noqa: E402
 from parsers import parse_report                                                   # noqa: E402
 from report import build_report                                                    # noqa: E402
@@ -704,7 +704,7 @@ DEFAULT_TITLES = (CORR_TITLE, EVAL_TITLE, 'Corrélation FIME / Keolabs', '')   #
 
 
 class SettingsPage(QWidget):
-    """Step 2: report type, texts, evaluation info, content, verdict mode, output file.
+    """Step 2: report type, texts, evaluation info, content, output file.
     Values are read from QSettings here and saved by Main._save()."""
     changed = pyqtSignal()
 
@@ -805,14 +805,6 @@ class SettingsPage(QWidget):
             cv.addLayout(toggle_row(t, title, desc))
         v.addWidget(c)
 
-        # --- verdict mode
-        c, cv = card('Verdict comparison', 'How to combine the verdicts when a bench has several runs for one sample?')
-        h, self.options = option_cards(MODES, self.set_mode)
-        cv.addLayout(h)
-        v.addWidget(c)
-        self.mode = None
-        self.set_mode(st.value('mode', 'worst'))
-
         # --- output
         c, cv = card('Output file')
         cv.addWidget(label('POWERPOINT LOCATION', 'FieldLabel'))
@@ -887,15 +879,6 @@ class SettingsPage(QWidget):
         o.update(title=self.title.text().strip(), subtitle=self.subtitle.text().strip(),
                  footer=self.footer.text().strip(), view3d='excel' if self.view_excel.isChecked() else 'python')
         return o
-
-    def set_mode(self, k):
-        """Verdict mode: 'worst', 'first' or 'majority'."""
-        if k not in MODES:
-            k = 'worst'
-        self.mode = k
-        for o in self.options:
-            o.setSelected(o.key == k)
-        self.changed.emit()
 
     def choose_out(self):
         p, _ = QFileDialog.getSaveFileName(self, 'Save the PowerPoint', self.out.text(), 'PowerPoint (*.pptx)')
@@ -977,7 +960,7 @@ class ResultCard(QFrame):
             status = 'Combination'
         elif single:
             reps = S.fime or S.keo
-            agg = list(combined_verdicts(reps, 'worst').values())
+            agg = list(combined_verdicts(reps).values())
             n_pass, n_fail = agg.count('PASS'), agg.count('FAIL')
             vpp = [x for runs in S.lma_runs.values() for x in runs.values()]
             rr = cab_r0(reps)
@@ -1247,9 +1230,9 @@ class Worker(QThread):
                 if not evaluation and not ({'FIME', 'Keolabs'} <= {r.bench for r in reps}):
                     self.log.emit('   ⚠ %s: a bench is missing, the comparison will be empty' % name)
                 self.progress.emit(i, total, 'Analysing %s…' % name)
-                S = analyse_sample(name, desc, reps, self.opts['mode'])
+                S = analyse_sample(name, desc, reps)
                 if evaluation:
-                    evals.append(evaluate(name, desc, reps, extra, self.opts['mode'], combis=combis))
+                    evals.append(evaluate(name, desc, reps, extra, combis=combis))
                 self.log.emit('%s: %d/%d identical verdicts, mean LMA dev. %s, FDT max Δ %s'
                               % (name, S.n_same, S.n_common,
                                  '-' if S.lma_mean_rel is None else '%.1f %%' % S.lma_mean_rel,
@@ -1267,11 +1250,10 @@ class Worker(QThread):
                 state['i'] += 1
 
             if evaluation:
-                build_eval_report(evals, self.out, self.opts['eval'], progress=step, results=results,
-                                  mode=self.opts['mode'])
+                build_eval_report(evals, self.out, self.opts['eval'], progress=step, results=results)
             else:
                 build_report(results, self.out, title=self.opts['title'], subtitle=self.opts['subtitle'],
-                             footer=self.opts['footer'], mode=self.opts['mode'], progress=step,
+                             footer=self.opts['footer'], progress=step,
                              parts=self.opts['parts'])
             self.progress.emit(total, total, 'Done')
             self.done.emit(self.out, results)
@@ -1489,7 +1471,7 @@ class Main(QMainWindow):
         with_files = sum(1 for c in cards if c.paths)
         self.nav[0].sub.setText('%d sample%s · %d report%s' % (n, 's' * (n > 1), nr, 's' * (nr > 1)))
         self.nav[0].setDone(nr > 0)
-        self.nav[1].sub.setText(REPORT_TYPES['evaluation'][0] if ev else MODES[self.p_settings.mode][0])
+        self.nav[1].sub.setText(REPORT_TYPES[self.p_settings.rtype][0])
         self.nav[1].setDone(bool(self.p_settings.out_path()))
         busy = self.worker is not None and self.worker.isRunning()
         ch = None
@@ -1564,7 +1546,7 @@ class Main(QMainWindow):
 <li><b>Samples &amp; reports</b>: drop a campaign folder on the "Smart import" banner
     (sorted automatically by Sample1, Sample2…) or drag the reports on each card.
     FIME = Word <i>.docx</i>, Keolabs = <i>.pdf</i>, one file per run.</li>
-<li><b>Settings</b>: title, subtitle, footer, verdict comparison mode, output file.</li>
+<li><b>Settings</b>: title, subtitle, footer, output file.</li>
 <li><b>Generate</b>: check the list, then click "Generate the PowerPoint".
     A summary per sample is shown at the end.</li>
 </ol>
@@ -1600,7 +1582,6 @@ class Main(QMainWindow):
         s, p = self.settings, self.p_settings
         for k, w in (('title', p.title), ('subtitle', p.subtitle), ('footer', p.footer), ('out', p.out)):
             s.setValue(k, w.text())
-        s.setValue('mode', p.mode)
         s.setValue('open_after', 'true' if p.open_after.isChecked() else 'false')
         for k, t in p.parts.items():
             s.setValue('part_' + k, 'true' if t.isChecked() else 'false')
@@ -1639,7 +1620,7 @@ class Main(QMainWindow):
         self._save()
         p = self.p_settings
         opts = {'title': p.title.text().strip() or CORR_TITLE, 'subtitle': p.subtitle.text().strip(),
-                'footer': p.footer.text().strip(), 'mode': p.mode, 'parts': p.selected_parts(),
+                'footer': p.footer.text().strip(), 'parts': p.selected_parts(),
                 'report_type': p.rtype, 'eval': p.eval_opts()}
         self.generated = False
         self.p_gen.start()

@@ -14,7 +14,7 @@ import os
 import tempfile
 
 import charts
-from analysis import (FDT_HI, FDT_LABELS, FDT_LO, MODES, TEST_NAMES, compare_samples, pos_label,
+from analysis import (FDT_HI, FDT_LABELS, FDT_LO, TEST_NAMES, compare_samples, pos_label,
                       sample_status, single_bench, test_key)
 from pptx_writer import SH, SW, Presentation
 
@@ -108,10 +108,9 @@ class Builder:
 
 # =========================================================================== entry point
 def build_report(samples, out_path, title='FIME / Keolabs correlation', subtitle='', footer='',
-                 mode='worst', progress=None, parts=('compare', 'correlation')):
+                 progress=None, parts=('compare', 'correlation')):
     """Build the .pptx and return its path.
 
-    mode     : how the runs of one bench are combined (see analysis.MODES).
     progress : optional callable(msg) to show the progress in the UI.
     parts    : remove 'compare' or 'correlation' to skip that part.
     """
@@ -119,12 +118,12 @@ def build_report(samples, out_path, title='FIME / Keolabs correlation', subtitle
     B = Builder(title, subtitle, footer)
     paired = [x for x in samples if x.fime and x.keo]          # samples tested on both benches
     do_corr = 'correlation' in parts and bool(paired)
-    C = compare_samples(samples, mode) if 'compare' in parts and len(samples) >= 2 else None
+    C = compare_samples(samples) if 'compare' in parts and len(samples) >= 2 else None
 
     _title_slide(B, samples)
     step('Summary...')
-    diff_tests = _key_facts_slide(B, samples, paired, C, do_corr, mode)
-    _overview_slide(B, samples, paired, mode)
+    diff_tests = _key_facts_slide(B, samples, paired, C, do_corr)
+    _overview_slide(B, samples, paired)
     if C is not None:
         _comparison_slides(B, C, step)
     if do_corr:
@@ -132,7 +131,7 @@ def build_report(samples, out_path, title='FIME / Keolabs correlation', subtitle
             B.divider(2, 'FIME / Keolabs correlation', 'For each sample: do both benches give the same results? '
                                                       'Verdicts, LMA (CA131), FDT (CA144).')
         _correlation_slides(B, paired, diff_tests, step)
-    _conclusion_slide(B, samples, paired, mode)
+    _conclusion_slide(B, samples, paired)
     _appendix_slides(B, samples)
     step('Writing the PowerPoint...')
     B.prs.save(out_path)
@@ -153,7 +152,7 @@ def _title_slide(B, samples):
                                                    for x in samples), size=11, color='B4B2D8')
 
 
-def _key_facts_slide(B, samples, paired, C, do_corr, mode):
+def _key_facts_slide(B, samples, paired, C, do_corr):
     """'Key facts in 30 seconds': colored label (TEAL = OK, ORANGE = to check) + text. Returns the tests with differences."""
     tot_c = sum(x.n_common for x in paired)
     tot_s = sum(x.n_same for x in paired)
@@ -202,7 +201,7 @@ def _key_facts_slide(B, samples, paired, C, do_corr, mode):
               ('Timings (CA144)', f_txt, TEAL if fdt_ok else ORANGE)]
 
     warn = [x.name for x in paired if sample_status(x) == 'warn']
-    warn += [x.name for x in samples if x not in paired and single_bench(x, mode)['n_fail']]
+    warn += [x.name for x in samples if x not in paired and single_bench(x)['n_fail']]
     if warn:
         a_txt = 'To check: ' + ', '.join(warn) + '.'
     elif do_corr:
@@ -226,7 +225,7 @@ def _key_facts_slide(B, samples, paired, C, do_corr, mode):
     return diff_tests
 
 
-def _overview_slide(B, samples, paired, mode):
+def _overview_slide(B, samples, paired):
     """One row per sample. A sample tested on one bench shows '<bench> only' and PASS / FAIL."""
     rows = [['Sample', 'Description', 'FIME runs', 'Keolabs runs', 'Identical verdicts', 'Mean LMA dev.',
              'Max FDT dev.', 'Status']]
@@ -238,7 +237,7 @@ def _overview_slide(B, samples, paired, mode):
                          '%d / %d' % (x.n_same, x.n_common), _fmt(x.lma_mean_rel, 1, ' %'),
                          _fmt(x.fdt_max_delta, 2, ' /fc'), 'OK' if ok else 'To check'])
         else:
-            sb = single_bench(x, mode)
+            sb = single_bench(x)
             ok = not sb['n_fail']
             rows.append([x.name, x.desc or '-', str(len(x.fime)), str(len(x.keo)),
                          '%s only' % sb['bench'], '-', '-', 'PASS' if ok else 'FAIL'])
@@ -247,7 +246,8 @@ def _overview_slide(B, samples, paired, mode):
     s.table(0.6, 1.4, [1.4, 3.0, 1.05, 1.25, 1.75, 1.45, 1.4, 1.15], rows, row_h=0.45, size=12,
             cell_fills=fills, cell_colors=colors)
     s.text(0.6, 1.5 + 0.45 * len(rows) + 0.2, SW - 1.2, 0.9,
-           ['Verdict comparison mode: ' + MODES[mode][0] + '. The CA151 points (pre-verification) are not compared.',
+           ['Several runs on one bench: majority verdict (PASS if most runs are PASS, otherwise the worst one). '
+            'The CA151 points (pre-verification) are not compared.',
             'LMA deviation = mean over the positions of |Keolabs Vpp min − FIME Vpp min| / FIME (mean of the runs).'],
            size=10, color=GREY)
 
@@ -579,7 +579,7 @@ def _fdt_slides(B, samples):
 
 
 # =========================================================================== last slides
-def _conclusion_slide(B, samples, paired, mode):
+def _conclusion_slide(B, samples, paired):
     """One line per sample: '→ correlated' / '→ compliant' (TEAL) or '→ to analyse' (orange)."""
     paras = []
     for x in samples:
@@ -592,7 +592,7 @@ def _conclusion_slide(B, samples, paired, mode):
             ok = sample_status(x) == 'ok'
             verdict = '→ correlated' if ok else '→ to analyse'
         else:
-            sb = single_bench(x, mode)
+            sb = single_bench(x)
             bits = ['%s only' % sb['bench'], '%d/%d points PASS' % (sb['n_pass'], sb['n'])]
             if sb['n_fail']:
                 bits.append('%d FAIL' % sb['n_fail'])
