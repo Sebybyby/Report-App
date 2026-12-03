@@ -26,13 +26,8 @@ TEST_NAMES = {
     'CA131': 'Load modulation (LMA)', 'CA132': 'Subcarrier freq', 'CA133': 'Subcarrier modulation',
     'CA134': 'Disturbances', 'CA143': 'Bit coding / desync', 'CA144': 'Timings (FDT)',
 }
-# How to combine the verdicts of several runs of the same bench: key -> (title, description)
-MODES = {
-    'worst': ('Worst case', 'A single FAIL / INC run is enough to downgrade the bench. '
-                            'The strictest mode, recommended for a qualification.'),
-    'first': ('Run 1 vs Run 1', 'Only compares the first report of each bench. Handy for a quick comparison.'),
-    'majority': ('Majority verdict', 'PASS if most runs are PASS; otherwise the worst verdict is kept.'),
-}
+# Verdicts from the most to the least severe (used when the runs of one bench disagree)
+SEVERITY = ('FAIL', 'INC', 'ENV', 'NA')
 
 
 def pos_key(p):
@@ -54,16 +49,15 @@ def point_key(k):
     return test_key(k[0]), pos_key(k[1])
 
 
-def combine_verdicts(verdicts, mode):
-    """Verdicts of several runs -> one verdict ('worst', 'first' or 'majority', see MODES)."""
+def combine_verdicts(verdicts):
+    """Verdicts of several runs of one bench -> one verdict (majority rule):
+    PASS if more than half of the runs are PASS, otherwise the most severe verdict (FAIL > INC > ENV > NA)."""
     vs = [v for v in verdicts if v]
     if not vs:
         return None
-    if mode == 'first':
-        return vs[0]
-    if mode == 'majority' and vs.count('PASS') * 2 > len(vs):
+    if vs.count('PASS') * 2 > len(vs):
         return 'PASS'
-    return next((v for v in ('FAIL', 'INC', 'ENV', 'NA') if v in vs), vs[0])
+    return next((v for v in SEVERITY if v in vs), vs[0])
 
 
 def tested_points(reports):
@@ -71,9 +65,9 @@ def tested_points(reports):
     return {k for r in reports for k, v in r.verdicts.items() if v and k[0] not in EXCLUDED_TESTS}
 
 
-def combined_verdicts(reports, mode):
+def combined_verdicts(reports):
     """{point: combined verdict} over all the runs of one bench."""
-    return {k: combine_verdicts([r.verdicts.get(k) for r in reports], mode) for k in tested_points(reports)}
+    return {k: combine_verdicts([r.verdicts.get(k) for r in reports]) for k in tested_points(reports)}
 
 
 def _stats(vals):
@@ -104,7 +98,7 @@ class SampleResult:
     """Result of analyse_sample (attributes are set there)."""
 
 
-def analyse_sample(name, desc, reports, mode='worst'):
+def analyse_sample(name, desc, reports):
     """Correlation FIME / Keolabs of one sample.
 
     Main attributes of the result S:
@@ -136,7 +130,7 @@ def analyse_sample(name, desc, reports, mode='worst'):
     for k in S.common:
         fr = [r.verdicts.get(k) for r in S.fime]
         kr = [r.verdicts.get(k) for r in S.keo]
-        af, ak = combine_verdicts(fr, mode), combine_verdicts(kr, mode)
+        af, ak = combine_verdicts(fr), combine_verdicts(kr)
         S.rows.append((k[0], k[1], fr, kr, af, ak, af == ak))
     S.n_common = len(S.rows)
     S.n_same = sum(1 for r in S.rows if r[6])
@@ -225,10 +219,10 @@ def sample_status(S):
     return 'ok' if S.fdt_all_ok else 'warn'
 
 
-def single_bench(S, mode='worst'):
+def single_bench(S):
     """Summary of a sample tested on ONE bench only (no correlation possible)."""
     reps = S.fime or S.keo
-    agg = list(combined_verdicts(reps, mode).values())
+    agg = list(combined_verdicts(reps).values())
     vpp = [v for runs in S.lma_runs.values() for v in runs.values()]
     fdt = [m for _, _, d in S.fdt_runs for ms in d.values() for m in ms]
     return dict(bench='FIME' if S.fime else 'Keolabs', n=len(agg), n_pass=agg.count('PASS'),
@@ -241,7 +235,7 @@ class Comparison:
     """Result of compare_samples (attributes are set there)."""
 
 
-def compare_samples(samples, mode='worst'):
+def compare_samples(samples):
     """Compare samples with each other on the same bench (from the SampleResult objects).
 
     C.verdicts {(i, bench): {point: verdict}}, C.tests, C.vcell {(test, i, bench): (n PASS, n, worst)},
@@ -263,7 +257,7 @@ def compare_samples(samples, mode='worst'):
             reps = reports(S, b)
             if reps:
                 pts = {k for r in reps for k in r.verdicts if k[0] not in EXCLUDED_TESTS}
-                d = {k: combine_verdicts([r.verdicts.get(k) for r in reps], mode) for k in pts}
+                d = {k: combine_verdicts([r.verdicts.get(k) for r in reps]) for k in pts}
                 C.verdicts[(i, b)] = {k: v for k, v in d.items() if v}
     C.tests = sorted({t for d in C.verdicts.values() for t, _ in d}, key=test_key)
     C.vcell = {}

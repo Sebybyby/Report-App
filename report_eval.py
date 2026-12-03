@@ -1,7 +1,7 @@
 """'EMVCo product evaluation' PowerPoint (Thales template), without FIME / Keolabs correlation.
 
 Entry points:
-  - evaluate(name, desc, reports, extra, mode, combis) -> EvalSample (results of ONE sample)
+  - evaluate(name, desc, reports, extra, combis) -> EvalSample (results of ONE sample)
   - build_eval_report(samples, out_path, opts, ...)    -> writes the .pptx
 Slides, in order: cover, 'RF Eval' section, samples / tests, summary, per test, conclusion,
 'EMVco tests' section (test x position grid, 3D views with FDT, CA144 per command / APDU), LMA,
@@ -49,7 +49,7 @@ class EvalSample:
     """Results of one sample (attributes set by evaluate)."""
 
 
-def evaluate(name, desc, reports, extra=None, mode='worst', combis=None):
+def evaluate(name, desc, reports, extra=None, combis=None):
     """Results of one sample from its reports (FIME and/or Keolabs runs) and its Combination reports.
 
     extra = values typed by the user ('freq', 'hini', 'hini_tx', 'combi'). A sample 'passed' if no point is FAIL
@@ -61,7 +61,7 @@ def evaluate(name, desc, reports, extra=None, mode='worst', combis=None):
     E.name, E.desc, E.reports = name, desc, reports
     E.extra = {k: (v or '').strip() for k, v in (extra or {}).items()}
     E.benches = sorted({r.bench for r in reports})
-    E.verdicts = combined_verdicts(reports, mode)
+    E.verdicts = combined_verdicts(reports)
     E.fail_tests = sorted({t for (t, p), v in E.verdicts.items() if v == 'FAIL'}, key=test_key)
     E.inc_tests = sorted({t for (t, p), v in E.verdicts.items() if v in ('INC', 'ENV')}, key=test_key)
     E.passed = not E.fail_tests
@@ -266,7 +266,7 @@ def para(txt, **style):
 
 
 # =========================================================================== entry point
-def build_eval_report(samples, out_path, opts, progress=None, results=None, mode='worst'):
+def build_eval_report(samples, out_path, opts, progress=None, results=None):
     """Build the evaluation .pptx and return its path.
 
     samples : list of EvalSample. opts: report texts (title, subtitle, author, date, product, chip, structure,
@@ -277,7 +277,7 @@ def build_eval_report(samples, out_path, opts, progress=None, results=None, mode
     o = dict(opts)
     o.setdefault('date', datetime.date.today().strftime('%m/%Y'))
     bench = o.get('bench') or ('EMVCo (internal)' if all('Keolabs' in E.benches for E in samples) else 'EMVCo')
-    C = compare_samples(results, mode) if results else None
+    C = compare_samples(results) if results else None
     B = EvalBuilder(o)
 
     step('Title page...')
