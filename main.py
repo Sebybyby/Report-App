@@ -1403,6 +1403,24 @@ class Main(QMainWindow):
         self.b_next.setVisible(i < len(PAGES) - 1)
         self.refresh()
 
+    @staticmethod
+    def mismatch_checks(cards):
+        """Block the generation when a sample has no kind of report in common with the other samples
+        (e.g. one sample with only Combination tests, the others with FIME / Keolabs reports)."""
+        kinds = {}
+        for c in cards:
+            k = {b for b in ('FIME', 'Keolabs', 'Combi') if c.count(b)}
+            if k:
+                kinds[c.label_text()] = k
+        res = []
+        for name, k in kinds.items():
+            others = set().union(*(v for n, v in kinds.items() if n != name))
+            if others and not k & others:
+                word = lambda s: ' + '.join('Combination' if b == 'Combi' else b for b in sorted(s))
+                res.append(('danger', '%s has only %s reports, no kind in common with the other samples (%s): '
+                                      'the samples cannot be compared.' % (name, word(k), word(others))))
+        return res
+
     def checks(self):
         """Checks before generating: [(kind, text)], kind 'ok' / 'warn' / 'danger' ('danger' blocks)."""
         res = []
@@ -1432,6 +1450,7 @@ class Main(QMainWindow):
                                     'Keolabs correlation.' % (name, 'FIME' if nf else 'Keolabs', nf or nk)))
             else:
                 res.append(('ok', '%s: %d FIME run(s), %d Keolabs run(s).' % (name, nf, nk)))
+        res += self.mismatch_checks(cards)
         parts = self.p_settings.selected_parts()
         n_files = sum(1 for c in cards if c.paths)
         if ev:
